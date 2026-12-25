@@ -20,6 +20,10 @@ const optionalUrl = z
   .union([z.url({ protocol: /^https?$/, message: 'Job URL must be a valid http(s) URL' }), z.literal('')])
   .optional();
 
+// Accept ISO strings / yyyy-mm-dd from the form; empty string or null clears it.
+// null and '' must be matched before z.coerce.date(), which turns null into 1970-01-01.
+const optionalDate = z.union([z.null(), z.literal('').transform(() => null), z.coerce.date()]);
+
 const applicationBase = {
   company: requiredString('Company is required', 100),
   role: requiredString('Role is required', 100),
@@ -27,8 +31,8 @@ const applicationBase = {
   location: z.string().trim().max(100),
   jobUrl: optionalUrl,
   salary: z.string().trim().max(50),
-  // Accept ISO strings / yyyy-mm-dd from the form; empty string or null clears it.
-  appliedDate: z.union([z.coerce.date(), z.literal('').transform(() => null), z.null()]),
+  appliedDate: optionalDate,
+  followUpDate: optionalDate,
   notes: z.string().max(2000),
 };
 
@@ -38,6 +42,7 @@ const createApplicationSchema = z.object({
   location: applicationBase.location.optional(),
   salary: applicationBase.salary.optional(),
   appliedDate: applicationBase.appliedDate.optional(),
+  followUpDate: applicationBase.followUpDate.optional(),
   notes: applicationBase.notes.optional(),
 });
 

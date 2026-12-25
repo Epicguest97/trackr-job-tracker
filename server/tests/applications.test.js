@@ -113,6 +113,57 @@ describe('ownership', () => {
   });
 });
 
+describe('follow-up date', () => {
+  const patch = (id, body) => request(app).patch(`/api/applications/${id}`).set(auth()).send(body);
+
+  it('stores, updates and clears the follow-up date', async () => {
+    const res = await createApplication({ company: 'Acme', role: 'Dev', followUpDate: '2027-01-05' });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.followUpDate.slice(0, 10), '2027-01-05');
+
+    const cleared = await patch(res.body._id, { followUpDate: null });
+    assert.equal(cleared.status, 200);
+    assert.equal(cleared.body.followUpDate, null);
+  });
+
+  it('clears the applied date with null instead of storing 1970-01-01', async () => {
+    const { body: created } = await createApplication({ company: 'Acme', role: 'Dev', appliedDate: '2026-12-20' });
+    const nulled = await patch(created._id, { appliedDate: null });
+    assert.equal(nulled.body.appliedDate, null);
+    const blank = await patch(created._id, { appliedDate: '' });
+    assert.equal(blank.body.appliedDate, null);
+  });
+
+  it('rejects a follow-up date before the applied date, but allows the same day', async () => {
+    const before = await createApplication({ company: 'Acme', role: 'Dev', appliedDate: '2026-12-20', followUpDate: '2026-12-19' });
+    assert.equal(before.status, 400);
+    assert.deepEqual(fieldsOf(before), ['followUpDate']);
+    assert.equal(await Application.countDocuments(), 0);
+
+    const sameDay = await createApplication({ company: 'Acme', role: 'Dev', appliedDate: '2026-12-20', followUpDate: '2026-12-20' });
+    assert.equal(sameDay.status, 201);
+  });
+
+  it('rejects moving only the applied date past the stored follow-up date', async () => {
+    const { body: created } = await createApplication({
+      company: 'Acme', role: 'Dev', status: 'applied', appliedDate: '2026-12-20', followUpDate: '2026-12-27',
+    });
+    const res = await patch(created._id, { appliedDate: '2026-12-28' });
+    assert.equal(res.status, 400);
+    assert.deepEqual(fieldsOf(res), ['followUpDate']);
+    const inDb = await Application.findById(created._id);
+    assert.equal(inDb.appliedDate.toISOString().slice(0, 10), '2026-12-20', 'rejected update is not persisted');
+  });
+
+  it('skips the applied-date auto-fill when the follow-up date is already past', async () => {
+    const { body: created } = await createApplication({ company: 'Acme', role: 'Dev', followUpDate: '2020-01-01' });
+    const res = await patch(created._id, { status: 'applied' });
+    assert.equal(res.status, 200, 'a plain status change must not fail validation');
+    assert.equal(res.body.status, 'applied');
+    assert.equal(res.body.appliedDate, undefined);
+  });
+});
+
 describe('listing', () => {
   beforeEach(async () => {
     await createApplication({ company: 'Alpha', role: 'Frontend Intern', status: 'applied' });
