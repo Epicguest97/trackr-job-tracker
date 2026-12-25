@@ -70,12 +70,18 @@ export default function DashboardPage() {
   }
 
   async function handleStatusChange(app, status) {
+    const setStatus = (value) =>
+      setData((d) => ({ ...d, items: d.items.map((a) => (a._id === app._id ? { ...a, status: value } : a)) }));
     // Optimistic update so the dropdown feels instant; reload to sync stats/order.
-    setData((d) => ({ ...d, items: d.items.map((a) => (a._id === app._id ? { ...a, status } : a)) }));
+    setStatus(status);
     try {
       await applicationsApi.update(app._id, { status });
     } catch (err) {
+      // Roll back locally and skip the reload: a successful load() clears the error,
+      // so the user would never see why their change didn't stick.
+      setStatus(app.status);
       setError(`Could not update status: ${err.message}`);
+      return;
     }
     await load();
   }
@@ -133,6 +139,9 @@ export default function DashboardPage() {
         {loading ? (
           <Spinner />
         ) : data.items.length === 0 ? (
+          // A failed load leaves items empty; the error banner explains it, so don't
+          // also claim the account has no applications.
+          error ? null : (
           <div className="empty">
             {hasFilters ? (
               <>
@@ -150,6 +159,7 @@ export default function DashboardPage() {
               </>
             )}
           </div>
+          )
         ) : (
           <>
             <div className="list">
