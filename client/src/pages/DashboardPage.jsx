@@ -14,6 +14,8 @@ export default function DashboardPage() {
   const { user, logout } = useAuth();
   const [filters, setFilters] = useState({ status: '', search: '', sort: 'newest', page: 1 });
   const debouncedSearch = useDebounce(filters.search);
+  // Typing is debounced, but clearing the search (✕ or "Clear filters") applies at once.
+  const effectiveSearch = filters.search === '' ? '' : debouncedSearch;
 
   const [data, setData] = useState({ items: [], total: 0, totalPages: 1 });
   const [stats, setStats] = useState(null);
@@ -21,6 +23,9 @@ export default function DashboardPage() {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null); // null | 'new' | application
   const [deleting, setDeleting] = useState(null);
+  // Ids whose status PATCH is in flight; their dropdown is disabled so rapid
+  // changes can't reach the server out of order.
+  const [statusPending, setStatusPending] = useState(() => new Set());
 
   // Each load gets an id; only the latest one may update state, so a slow
   // response for an old search term can't overwrite results for a newer one.
@@ -32,7 +37,7 @@ export default function DashboardPage() {
       const [list, s] = await Promise.all([
         applicationsApi.list({
           status: filters.status,
-          search: debouncedSearch,
+          search: effectiveSearch,
           sort: filters.sort,
           page: filters.page,
           limit: PAGE_SIZE,
@@ -53,13 +58,18 @@ export default function DashboardPage() {
     } finally {
       if (requestId === latestRequest.current) setLoading(false);
     }
-  }, [filters.status, filters.sort, filters.page, debouncedSearch]);
+  }, [filters.status, filters.sort, filters.page, effectiveSearch]);
+
+  // While a search debounce is pending, the page reset from typing would otherwise
+  // fire a request with the old term; wait for the debounce to settle instead.
+  const searchPending = filters.search !== effectiveSearch;
 
   useEffect(() => {
+    if (searchPending) return;
     // load() only sets state after awaiting the API, so this doesn't cause a synchronous re-render.
     // oxlint-disable-next-line react/set-state-in-effect
     load();
-  }, [load]);
+  }, [load, searchPending]);
 
   const updateFilter = (key, value) => setFilters((f) => ({ ...f, [key]: value, page: key === 'page' ? value : 1 }));
 
@@ -74,6 +84,7 @@ export default function DashboardPage() {
       setData((d) => ({ ...d, items: d.items.map((a) => (a._id === app._id ? { ...a, status: value } : a)) }));
     // Optimistic update so the dropdown feels instant; reload to sync stats/order.
     setStatus(status);
+    setStatusPending((s) => new Set(s).add(app._id));
     try {
       await applicationsApi.update(app._id, { status });
     } catch (err) {
@@ -82,16 +93,28 @@ export default function DashboardPage() {
       setStatus(app.status);
       setError(`Could not update status: ${err.message}`);
       return;
+    } finally {
+      setStatusPending((s) => {
+        const next = new Set(s);
+        next.delete(app._id);
+        return next;
+      });
     }
     await load();
   }
 
   async function handleDelete() {
-    await applicationsApi.remove(deleting._id);
+    try {
+      await applicationsApi.remove(deleting._id);
+    } catch (err) {
+      // 404 means it's already gone (e.g. deleted in another tab): treat as done.
+      // Anything else is re-thrown so ConfirmDialog shows it.
+      if (err.status !== 404) throw err;
+    }
     await load();
   }
 
-  const hasFilters = filters.status || debouncedSearch;
+  const hasFilters = filters.status || effectiveSearch;
 
   return (
     <div className="layout">
@@ -170,6 +193,7 @@ export default function DashboardPage() {
                   onEdit={setEditing}
                   onDelete={setDeleting}
                   onStatusChange={handleStatusChange}
+                  statusBusy={statusPending.has(app._id)}
                 />
               ))}
             </div>

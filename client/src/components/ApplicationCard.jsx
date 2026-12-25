@@ -1,6 +1,6 @@
 import { STATUSES, formatDate } from '../utils/status';
 
-export default function ApplicationCard({ app, onEdit, onDelete, onStatusChange }) {
+export default function ApplicationCard({ app, onEdit, onDelete, onStatusChange, statusBusy = false }) {
   return (
     <article className={`card status-${app.status}`}>
       <div className="card-main">
@@ -25,6 +25,7 @@ export default function ApplicationCard({ app, onEdit, onDelete, onStatusChange 
           className={`status-select status-${app.status}`}
           value={app.status}
           onChange={(e) => onStatusChange(app, e.target.value)}
+          disabled={statusBusy}
           aria-label={`Status for ${app.role} at ${app.company}`}
         >
           {STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
