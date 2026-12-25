@@ -13,6 +13,7 @@ export default function ApplicationCard({ app, onEdit, onDelete, onStatusChange,
         </div>
         <div className="card-meta">
           <span>{app.appliedDate ? `Applied ${formatDate(app.appliedDate)}` : 'Not applied yet'}</span>
+          {app.followUpDate && <span>Follow up {formatDate(app.followUpDate)}</span>}
           {app.salary && <span>{app.salary}</span>}
           {app.jobUrl && (
             <a href={app.jobUrl} target="_blank" rel="noopener noreferrer">Posting ↗</a>

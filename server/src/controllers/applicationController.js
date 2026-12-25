@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Application = require('../models/Application');
 const { STATUSES } = require('../models/Application');
 const AppError = require('../utils/AppError');
+const { utcDay } = require('../utils/dates');
 
 const SORTS = {
   newest: { createdAt: -1 },
@@ -54,7 +55,11 @@ async function update(req, res) {
   // Moving out of "wishlist" means it was sent: fill in today's date if none is known.
   const leavingWishlist = app.status === 'wishlist' && updates.status && updates.status !== 'wishlist';
   if (leavingWishlist && !app.appliedDate && !updates.appliedDate) {
-    updates.appliedDate = new Date();
+    // ...unless that would put the follow-up date before the applied date, which
+    // would make a plain status change fail validation.
+    const followUp = 'followUpDate' in updates ? updates.followUpDate : app.followUpDate;
+    const today = new Date();
+    if (!followUp || utcDay(followUp) >= utcDay(today)) updates.appliedDate = today;
   }
   app.set(updates);
   await app.save();

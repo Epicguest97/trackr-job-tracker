@@ -3,13 +3,17 @@ import Field from './Field';
 import Modal from './Modal';
 import { STATUSES, toDateInput } from '../utils/status';
 
-const EMPTY = { company: '', role: '', status: 'wishlist', location: '', jobUrl: '', salary: '', appliedDate: '', notes: '' };
+const EMPTY = { company: '', role: '', status: 'wishlist', location: '', jobUrl: '', salary: '', appliedDate: '', followUpDate: '', notes: '' };
 
 function validate(values) {
   const errors = {};
   if (!values.company.trim()) errors.company = 'Company is required';
   if (!values.role.trim()) errors.role = 'Role is required';
   if (values.jobUrl && !/^https?:\/\/\S+$/i.test(values.jobUrl.trim())) errors.jobUrl = 'Enter a full URL starting with http(s)://';
+  // yyyy-mm-dd strings compare correctly as plain strings.
+  if (values.followUpDate && values.appliedDate && values.followUpDate < values.appliedDate) {
+    errors.followUpDate = "Follow-up date can't be before the date applied";
+  }
   if (values.notes.length > 2000) errors.notes = 'Notes must be 2000 characters or fewer';
   return errors;
 }
@@ -21,7 +25,9 @@ function validate(values) {
 export default function ApplicationForm({ initial, onSubmit, onClose }) {
   const isEdit = Boolean(initial);
   const [values, setValues] = useState(() =>
-    initial ? { ...EMPTY, ...initial, appliedDate: toDateInput(initial.appliedDate) } : EMPTY
+    initial
+      ? { ...EMPTY, ...initial, appliedDate: toDateInput(initial.appliedDate), followUpDate: toDateInput(initial.followUpDate) }
+      : EMPTY
   );
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
@@ -39,11 +45,14 @@ export default function ApplicationForm({ initial, onSubmit, onClose }) {
     setErrors(clientErrors);
     if (Object.keys(clientErrors).length) return;
 
-    const { company, role, status, location, jobUrl, salary, appliedDate, notes } = values;
+    const { company, role, status, location, jobUrl, salary, appliedDate, followUpDate, notes } = values;
     setSaving(true);
     setFormError('');
     try {
-      await onSubmit({ company, role, status, location, jobUrl: jobUrl.trim(), salary, appliedDate: appliedDate || null, notes });
+      await onSubmit({
+        company, role, status, location, jobUrl: jobUrl.trim(), salary,
+        appliedDate: appliedDate || null, followUpDate: followUpDate || null, notes,
+      });
       onClose();
     } catch (err) {
       setErrors(err.fieldErrors?.() ?? {});
@@ -61,6 +70,7 @@ export default function ApplicationForm({ initial, onSubmit, onClose }) {
           {STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </Field>
         <Field label="Date applied" name="appliedDate" type="date" value={values.appliedDate} onChange={set} error={errors.appliedDate} />
+        <Field label="Follow-up date" name="followUpDate" type="date" value={values.followUpDate} onChange={set} error={errors.followUpDate} />
         <Field label="Location" name="location" value={values.location} onChange={set} error={errors.location} placeholder="Remote, Bengaluru…" maxLength={100} />
         <Field label="Salary / stipend" name="salary" value={values.salary} onChange={set} error={errors.salary} placeholder="₹25k / month" maxLength={50} />
         <div className="span-2">
