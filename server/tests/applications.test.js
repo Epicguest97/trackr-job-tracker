@@ -76,6 +76,20 @@ describe('CRUD', () => {
     assert.equal(unknown.status, 400);
   });
 
+  it('rejects notes longer than 2000 characters on update', async () => {
+    const { body: created } = await createApplication({ company: 'Acme', role: 'Dev', notes: 'original' });
+    const patch = (notes) => request(app).patch(`/api/applications/${created._id}`).set(auth()).send({ notes });
+
+    const tooLong = await patch('a'.repeat(2001));
+    assert.equal(tooLong.status, 400);
+    assert.deepEqual(fieldsOf(tooLong), ['notes']);
+    assert.equal((await Application.findById(created._id)).notes, 'original', 'rejected update is not persisted');
+
+    const atLimit = await patch('a'.repeat(2000));
+    assert.equal(atLimit.status, 200, 'exactly 2000 characters is allowed');
+    assert.equal(atLimit.body.notes.length, 2000);
+  });
+
   it('returns 404 for malformed and missing ids', async () => {
     const bad = await request(app).get('/api/applications/not-an-id').set(auth());
     const missing = await request(app).get('/api/applications/507f1f77bcf86cd799439011').set(auth());
