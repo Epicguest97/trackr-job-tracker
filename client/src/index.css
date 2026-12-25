@@ -182,3 +182,5 @@ button.stat:hover { box-shadow: var(--shadow); }
   .form-grid { grid-template-columns: 1fr; }
   .span-2 { grid-column: auto; }
 }
+.session-error { max-width: 420px; }
+.session-error .modal-actions { justify-content: center; }

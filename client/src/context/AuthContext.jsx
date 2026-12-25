@@ -6,6 +6,9 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(Boolean(tokenStore.get()));
+  // Set when the session couldn't be checked for a reason other than a bad token
+  // (e.g. the API is down). The token is kept so a retry can restore the session.
+  const [sessionError, setSessionError] = useState('');
 
   const logout = useCallback(() => {
     tokenStore.clear();
@@ -15,15 +18,27 @@ export function AuthProvider({ children }) {
   // Any 401 from the API (expired token, deleted account) logs the user out.
   useEffect(() => setUnauthorizedHandler(logout), [logout]);
 
-  // Restore the session on page load if a token is stored.
-  useEffect(() => {
+  // Restore the session if a token is stored. Only a 401 means the token is bad;
+  // any other failure (server down, 5xx) must not log the user out.
+  const restoreSession = useCallback(async () => {
     if (!tokenStore.get()) return;
-    authApi
-      .me()
-      .then(({ user }) => setUser(user))
-      .catch(logout)
-      .finally(() => setLoading(false));
+    try {
+      const { user } = await authApi.me();
+      setUser(user);
+      setSessionError('');
+    } catch (err) {
+      if (err.status === 401) logout();
+      else setSessionError(err.message);
+    } finally {
+      setLoading(false);
+    }
   }, [logout]);
+
+  useEffect(() => {
+    // restoreSession() only sets state after awaiting the API.
+    // oxlint-disable-next-line react/set-state-in-effect
+    restoreSession();
+  }, [restoreSession]);
 
   const handleAuth = useCallback(({ user, token }) => {
     tokenStore.set(token);
@@ -34,11 +49,19 @@ export function AuthProvider({ children }) {
     () => ({
       user,
       loading,
-      logout,
+      sessionError,
+      retrySession: () => {
+        setLoading(true);
+        return restoreSession();
+      },
+      logout: () => {
+        setSessionError('');
+        logout();
+      },
       login: async (creds) => handleAuth(await authApi.login(creds)),
       register: async (data) => handleAuth(await authApi.register(data)),
     }),
-    [user, loading, logout, handleAuth]
+    [user, loading, sessionError, restoreSession, logout, handleAuth]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

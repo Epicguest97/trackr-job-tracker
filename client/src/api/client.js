@@ -48,6 +48,11 @@ async function request(path, { method = 'GET', body, query } = {}) {
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
 
+  // A gateway error with no JSON body comes from a proxy (e.g. Vite in dev), not from our API.
+  if ([502, 503, 504].includes(res.status) && !data) {
+    throw new ApiError(res.status, 'Cannot reach the server. Is the API running?');
+  }
+
   if (!res.ok) {
     if (res.status === 401 && token) onUnauthorized();
     throw new ApiError(res.status, data?.error?.message || `Request failed (${res.status})`, data?.error?.details);
